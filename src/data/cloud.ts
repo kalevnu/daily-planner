@@ -21,7 +21,7 @@ const POLL_EVERY = 5 * 60 * 1000;
 const BUILT_IN_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || SYNC_SERVER_URL;
 const BUILT_IN_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || SYNC_SERVER_ANON_KEY;
 
-export type SyncPhase = "unconfigured" | "signed-out" | "idle" | "syncing" | "error";
+export type SyncPhase = "checking" | "unconfigured" | "signed-out" | "idle" | "syncing" | "error";
 
 export interface SyncStatus {
   phase: SyncPhase;
@@ -31,7 +31,7 @@ export interface SyncStatus {
   builtIn: boolean; // server address came with the app
 }
 
-let status: SyncStatus = { phase: "unconfigured", email: null, lastSyncedAt: null, error: null, builtIn: !!BUILT_IN_URL };
+let status: SyncStatus = { phase: "checking", email: null, lastSyncedAt: null, error: null, builtIn: !!BUILT_IN_URL };
 const watchers = new Set<(s: SyncStatus) => void>();
 
 function setStatus(patch: Partial<SyncStatus>) {
@@ -66,7 +66,7 @@ async function getClient(): Promise<SupabaseClient | null> {
   if (!client || clientFor !== `${url}|${key}`) {
     stopRealtime();
     client = createClient(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "planner-sync-auth" },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_STORAGE_KEY },
     });
     clientFor = `${url}|${key}`;
   }
@@ -138,15 +138,53 @@ async function afterSignIn() {
   await syncNow();
 }
 
+const AUTH_STORAGE_KEY = "planner-sync-auth";
+const OFFLINE_RETRY = 30 * 1000;
+export const WAITING_FOR_NETWORK = "인터넷 연결을 기다리는 중이에요. 로그인은 그대로 유지돼요.";
+
+interface SessionUser {
+  id: string;
+  email?: string;
+}
+
+// The signed-in user. When the access token has run out (it lasts an hour)
+// and renewing it cannot reach the server, because the PC just woke up or
+// the app started at Windows login before the network was up, supabase keeps
+// the session in storage but getSession() answers "no session". That is
+// "offline", not "signed out": the session is renewed once the network is back.
+// (A session the server really rejected is removed from storage by supabase.)
+async function sessionUser(c: SupabaseClient): Promise<{ user: SessionUser | null; offline: boolean }> {
+  const { data, error } = await c.auth.getSession();
+  if (data.session?.user) return { user: data.session.user, offline: false };
+  if (error) {
+    const stored = storedSession();
+    if (stored?.user?.id && stored.refresh_token) return { user: stored.user, offline: true };
+  }
+  return { user: null, offline: false };
+}
+
+function storedSession(): { user?: SessionUser; refresh_token?: string } | null {
+  try {
+    return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+function waitForNetwork(email: string | null) {
+  setStatus({ phase: "error", email, error: WAITING_FOR_NETWORK });
+  schedule(OFFLINE_RETRY);
+}
+
 async function refreshStatus() {
   const c = await getClient();
   if (!c) return setStatus({ phase: "unconfigured", email: null });
-  const { data } = await c.auth.getSession();
-  const user = data.session?.user;
+  const { user, offline } = await sessionUser(c);
+  setStatus({ lastSyncedAt: await getSetting(SYNC_LAST_KEY) });
+  if (offline) return waitForNetwork(user?.email ?? null);
   setStatus({
     phase: user ? (status.phase === "syncing" ? "syncing" : status.error ? "error" : "idle") : "signed-out",
     email: user?.email ?? null,
-    lastSyncedAt: await getSetting(SYNC_LAST_KEY),
   });
 }
 
@@ -174,8 +212,8 @@ export function syncNow(): Promise<void> {
 async function syncOnce() {
   const c = await getClient();
   if (!c) return setStatus({ phase: "unconfigured" });
-  const { data } = await c.auth.getSession();
-  const user = data.session?.user;
+  const { user, offline } = await sessionUser(c);
+  if (offline) return waitForNetwork(user?.email ?? null);
   if (!user) return setStatus({ phase: "signed-out", email: null });
 
   // Another account on this device starts over: every local row is new to it.
@@ -192,8 +230,10 @@ async function syncOnce() {
     const at = new Date().toISOString();
     await setSetting(SYNC_LAST_KEY, at);
     setStatus({ phase: "idle", lastSyncedAt: at, error: null });
+    startRealtime();
   } catch (e) {
     setStatus({ phase: "error", error: explain(e) });
+    schedule(OFFLINE_RETRY);
   }
 }
 
@@ -239,11 +279,10 @@ export async function startSync() {
   const c = await getClient();
   c?.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") stopRealtime();
+    // Renewed after being offline: catch up.
+    if (event === "TOKEN_REFRESHED" && status.phase === "error") schedule(0);
   });
-  if (status.phase === "idle") {
-    startRealtime();
-    syncNow();
-  }
+  if (status.phase !== "signed-out" && status.phase !== "unconfigured") syncNow();
   setInterval(() => schedule(0), POLL_EVERY);
   window.addEventListener("online", () => schedule(0));
 }

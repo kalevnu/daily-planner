@@ -811,6 +811,35 @@ if (-not $SbUrl -or -not $SbKey) {
   Check "서버의 목록도 2개 그대로" ((Live $rowsAfter "lists").Count -eq 2) "lists=$((Live $rowsAfter 'lists').Count)"
   Shot "11-sync-second-pc"
   Stop-App
+
+  # ---- start before the network is up, with the hour-long token run out ----
+  # (Windows login autostart, or waking from sleep.) The sign-in must survive.
+  $hostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
+  $sbHost = ([uri]$SbUrl).Host
+  Copy-Item $hostsFile "$hostsFile.bak" -Force
+  $shifted = $false
+  try {
+    Add-Content $hostsFile "`r`n127.0.0.1 $sbHost"
+    ipconfig /flushdns | Out-Null
+    Set-Date (Get-Date).AddHours(2) | Out-Null; $shifted = $true   # the access token now looks expired
+    Start-App | Out-Null
+    OpenSettings
+    $wait = $null
+    for ($i = 0; $i -lt 30 -and -not $wait; $i++) { Start-Sleep -Seconds 1; $wait = Uia $main.Hwnd "*인터넷 연결을 기다리는 중*" -Like }
+    if (-not $wait) { UiaDump $main.Hwnd "offline start" }
+    Check "인터넷 없이 시작해도 로그인이 풀리지 않음 (연결 기다리는 중)" ([bool]$wait -and -not (Uia $main.Hwnd "동기화 이메일"))
+    Shot "12-sync-offline-start"
+  } finally {
+    Copy-Item "$hostsFile.bak" $hostsFile -Force
+    ipconfig /flushdns | Out-Null
+    if ($shifted) { Set-Date (Get-Date).AddHours(-2) | Out-Null }
+  }
+  $back = $null
+  for ($i = 0; $i -lt 75 -and -not $back; $i++) { Start-Sleep -Seconds 1; $back = Uia $main.Hwnd "*동기화됨" -Like }
+  if (-not $back) { UiaDump $main.Hwnd "back online" }
+  Check "인터넷이 돌아오면 다시 로그인 없이 동기화됨" ([bool]$back -and -not (Uia $main.Hwnd "동기화 이메일"))
+  Shot "13-sync-back-online"
+  Stop-App
 }
 
 $results | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
