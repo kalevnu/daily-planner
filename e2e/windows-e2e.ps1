@@ -36,6 +36,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   public struct RECT { public int L, T, R, B; }
   public static List<IntPtr> All() {
     var l = new List<IntPtr>();
@@ -179,6 +180,25 @@ function AcademicPixels($win) {
   }
   $g.Dispose(); $bmp.Dispose()
   return $n
+}
+# Sticky windows sit where they like and can cover what a check needs (on
+# some dates today's cell or the sticky's own item). Park them at the screen's
+# right edge, and put them back afterwards.
+function ParkWindows($titles) {
+  $edge = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Right - 40
+  $parked = @()
+  foreach ($t in $titles) {
+    foreach ($w in (Visible $t)) {
+      $parked += $w
+      [W]::SetWindowPos($w.Hwnd, [IntPtr]::Zero, $edge, $w.T, 0, 0, 0x15) | Out-Null
+    }
+  }
+  Start-Sleep -Milliseconds 500
+  return $parked
+}
+function UnparkWindows($parked) {
+  foreach ($w in $parked) { [W]::SetWindowPos($w.Hwnd, [IntPtr]::Zero, $w.L, $w.T, 0, 0, 0x15) | Out-Null }
+  Start-Sleep -Milliseconds 500
 }
 # Today's cell is framed in the accent blue (#2f6fed light / #6a9bff dark).
 # Count those pixels below the toolbar, where nothing else uses the color.
@@ -413,6 +433,7 @@ Shot "07-quick-add"
 
 # ---- today sticky: tap a task to edit it right there -----------------------------
 $today = (First "오늘 할 일")
+$parkedNotes = ParkWindows @("메모")
 if ($today) {
   $item = Uia $today.Hwnd "*e2e alarm*" -Like
   Check "오늘 할 일 스티커에 새 할 일이 보임" ([bool]$item)
@@ -509,6 +530,7 @@ if ($nav) { ClickEl $nav }
 Start-Sleep -Seconds 2
 Check "캘린더가 이번 달 제목으로 열림" ([bool](Uia $main.Hwnd (Get-Date -Format "yyyy년 M월")))
 $main = First "Daily Planner"
+$parkedNotes += ParkWindows @("오늘 할 일")
 $framed = TodayFramePixels $main
 Check "오늘 칸에 파란 테두리와 날짜 표시" ($framed -gt 150) "accent px=$framed"
 Shot "07a-calendar-today"
@@ -532,6 +554,7 @@ if ($todayBtn) {
   for ($i = 0; $i -lt 5; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32]::MaxValue - 119, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
   Start-Sleep -Seconds 1
 }
+UnparkWindows $parkedNotes
 
 # ---- 학사일정: bundled on first run, shown with 🎓, can be hidden --------------------
 $academic = Cell "select count(*) from events where id like 'hyu-grad:%' and deleted_at is null"
