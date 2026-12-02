@@ -104,6 +104,15 @@ export function decodeBytes(bytes: ArrayBuffer, contentType: string | null): str
   }
 }
 
+// Some servers gzip the feed even when not asked; the desktop HTTP client
+// hands such a body over still packed.
+export async function gunzipIfPacked(bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (head[0] !== 0x1f || head[1] !== 0x8b || typeof DecompressionStream === "undefined") return bytes;
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
+}
+
 function toIso(s: string | null | undefined): string | null {
   if (!s) return null;
   const t = Date.parse(s.trim());

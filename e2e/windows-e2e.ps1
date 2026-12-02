@@ -683,6 +683,7 @@ $okSources = @()
 try { $okSources = @(($newsStatus | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Value.ok } | ForEach-Object { "$($_.Name)=$($_.Value.count)" }) } catch {}
 Check "AI 소식을 실제 사이트에서 받아옴 (10개 이상)" ([int]$news -ge 10) "count=$news"
 Check "소식 출처 12곳 중 10곳 이상이 응답" ($okSources.Count -ge 10) ($okSources -join " ")
+Check "압축(gzip)해서 보내는 DeepMind 피드도 읽음" ([bool]($okSources | Where-Object { $_ -like "deepmind=*" }))
 $cats = Sql "select category, count(*) from news group by category"
 Write-Host "news by category: $(($cats | ForEach-Object { "$($_[0])=$($_[1])" }) -join ' ')"
 Check "소식이 분야별로 나뉨 (3개 분야 이상)" ($cats.Count -ge 3) "$(($cats | ForEach-Object { "$($_[0])=$($_[1])" }) -join ' ')"

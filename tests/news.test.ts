@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   NEWS_SOURCES,
   classify,
   clip,
   decodeBytes,
+  gunzipIfPacked,
   isAiRelated,
   latestDigestDay,
   newsId,
@@ -96,6 +98,16 @@ describe("feed parsing", () => {
   it("decodes the feed's declared encoding", () => {
     const bytes = new Uint8Array([...new TextEncoder().encode('<?xml version="1.0" encoding="utf-8"?><t>'), 0xed, 0x95, 0x9c, ...new TextEncoder().encode("</t>")]);
     expect(decodeBytes(bytes.buffer, "application/rss+xml")).toContain("<t>한</t>");
+  });
+});
+
+describe("gzip bodies", () => {
+  it("unpacks a gzipped feed and leaves a plain one alone", async () => {
+    const packed = gzipSync(Buffer.from(RSS, "utf8"));
+    const out = await gunzipIfPacked(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength));
+    expect(parseFeed(decodeBytes(out, null), "deepmind")).toHaveLength(2);
+    const plain = new TextEncoder().encode(RSS).buffer;
+    expect(await gunzipIfPacked(plain)).toBe(plain);
   });
 });
 

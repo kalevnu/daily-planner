@@ -1,7 +1,7 @@
 // 오늘의 AI 소식: fetches the sources, keeps the new items, and drops old
 // ones. Runs in the main window: on start, every few hours, and from the
 // AI 소식 tab or 설정.
-import { KEEP_DAYS, NEWS_SOURCES, decodeBytes, parseKeywords, parseSource, planNews, type NewsSource, type RawNews } from "../core/news";
+import { KEEP_DAYS, NEWS_SOURCES, decodeBytes, gunzipIfPacked, parseKeywords, parseSource, planNews, type NewsSource, type RawNews } from "../core/news";
 import { addDays, toDateStr } from "../core/dates";
 import { isTauri } from "../platform/env";
 import { createRows, dropRaw, getSetting, listWithDeleted, notify, setSetting } from "./store";
@@ -44,7 +44,7 @@ async function fetchSource(source: NewsSource): Promise<RawNews[]> {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DailyPlanner", Accept: "*/*" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = decodeBytes(await res.arrayBuffer(), res.headers.get("content-type"));
+  const body = decodeBytes(await gunzipIfPacked(await res.arrayBuffer()), res.headers.get("content-type"));
   const items = parseSource(source, body);
   // A page that answers but holds nothing we can read has moved or changed.
   if (!items.length) throw new Error(`읽을 소식 없음 (${res.headers.get("content-type") ?? "?"}, ${res.headers.get("content-encoding") ?? "-"}): ${body.slice(0, 160).replace(/\s+/g, " ")}`);
