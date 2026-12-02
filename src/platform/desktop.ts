@@ -318,3 +318,14 @@ export async function onAppEvent(name: string, handler: (payload: string) => voi
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>(name, (e) => handler(e.payload));
 }
+
+// Opens a web page in the default browser.
+export async function openExternal(url: string) {
+  if (!/^https?:\/\//i.test(url)) return;
+  if (!isTauri) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(url);
+}

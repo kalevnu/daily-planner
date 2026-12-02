@@ -7,6 +7,7 @@ import { LIST_COLORS } from "./actions";
 import { CalendarView } from "./CalendarView";
 import { EventEditor, type EventDraft } from "./EventEditor";
 import { useTable, useToday } from "./hooks";
+import { NewsView } from "./news";
 import { NotesView } from "./notes";
 import { SettingsView } from "./SettingsView";
 import { TaskEditor } from "./TaskEditor";
@@ -14,7 +15,7 @@ import { ListView, UpcomingView } from "./TaskListViews";
 import { Toasts } from "./toast";
 import { TodayView } from "./TodayView";
 
-type View = "today" | "upcoming" | "calendar" | "notes" | "settings" | `list:${string}`;
+type View = "today" | "upcoming" | "calendar" | "notes" | "news" | "settings" | `list:${string}`;
 
 function NavItem({ active, icon, label, count, onClick }: { active: boolean; icon: string; label: string; count?: number; onClick: () => void }) {
   return (
@@ -99,6 +100,8 @@ export function App() {
     content = <CalendarView onOpenTask={openTask} />;
   } else if (view === "notes") {
     content = <NotesView />;
+  } else if (view === "news") {
+    content = <NewsView />;
   } else if (view === "settings") {
     content = <SettingsView />;
   } else {
@@ -116,6 +119,7 @@ export function App() {
         <NavItem active={view === "upcoming"} icon="▤" label="예정" count={summary.upcoming.length} onClick={() => go("upcoming")} />
         <NavItem active={view === "calendar"} icon="▦" label="캘린더" onClick={() => go("calendar")} />
         <NavItem active={view === "notes"} icon="✎" label="메모" onClick={() => go("notes")} />
+        <NavItem active={view === "news"} icon="✦" label="AI 소식" onClick={() => go("news")} />
 
         <div className="nav-heading">
           목록

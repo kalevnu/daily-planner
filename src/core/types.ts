@@ -60,12 +60,28 @@ export interface Setting extends SyncFields {
   value: string;
 }
 
+// One AI news item (오늘의 AI 소식). Kept on this PC only; see core/news.ts.
+export interface NewsItem extends SyncFields {
+  source: string;
+  title: string;
+  url: string;
+  summary: string;
+  published_at: string | null;
+  category: string;
+  score: number;
+  digest_date: string; // YYYY-MM-DD the item first showed up
+  also: string; // other sources with the same story, comma separated
+  read_at: string | null;
+  starred_at: string | null;
+}
+
 export interface Tables {
   lists: TaskList;
   tasks: Task;
   events: CalendarEvent;
   notes: Note;
   settings: Setting;
+  news: NewsItem;
 }
 
 export type TableName = keyof Tables;

@@ -215,6 +215,15 @@ export async function createRow<T extends TableName>(table: T, fields: NewRow<T>
   return row;
 }
 
+// Several new rows at once, with one change notice.
+export async function createRows<T extends TableName>(table: T, rows: { fields: NewRow<T>; id?: string }[]): Promise<void> {
+  const now = nowIso();
+  for (const { fields, id } of rows) {
+    await backend.put(table, { ...fields, id: id ?? crypto.randomUUID(), created_at: now, updated_at: now, deleted_at: null } as unknown as Row);
+  }
+  if (rows.length) notify(table);
+}
+
 export async function updateRow<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<void> {
   await backend.patch(table, id, { ...patch, updated_at: nowIso() });
   notify(table);
