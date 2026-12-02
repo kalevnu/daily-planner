@@ -4,7 +4,7 @@
 import { KEEP_DAYS, NEWS_SOURCES, decodeBytes, parseKeywords, parseSource, planNews, type NewsSource, type RawNews } from "../core/news";
 import { addDays, toDateStr } from "../core/dates";
 import { isTauri } from "../platform/env";
-import { createRow, dropRaw, getSetting, listWithDeleted, notify, setSetting } from "./store";
+import { createRows, dropRaw, getSetting, listWithDeleted, notify, setSetting } from "./store";
 
 export const NEWS_ENABLED_KEY = "news_enabled"; // "0" turns the feature off
 export const NEWS_FETCHED_KEY = "news_fetched_at"; // ISO time of the last fetch
@@ -44,7 +44,11 @@ async function fetchSource(source: NewsSource): Promise<RawNews[]> {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DailyPlanner", Accept: "*/*" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return parseSource(source, decodeBytes(await res.arrayBuffer(), res.headers.get("content-type")));
+  const body = decodeBytes(await res.arrayBuffer(), res.headers.get("content-type"));
+  const items = parseSource(source, body);
+  // A page that answers but holds nothing we can read has moved or changed.
+  if (!items.length) throw new Error(`읽을 소식 없음 (${res.headers.get("content-type") ?? "?"}, ${res.headers.get("content-encoding") ?? "-"}): ${body.slice(0, 160).replace(/\s+/g, " ")}`);
+  return items;
 }
 
 let running: Promise<NewsRefreshResult> | null = null;
@@ -75,7 +79,7 @@ async function doRefresh(): Promise<NewsRefreshResult> {
   const today = toDateStr(now);
   const all = await listWithDeleted("news");
   const plan = planNews(fetched, all, { keywords: parseKeywords(await getSetting(NEWS_KEYWORDS_KEY)), now, today });
-  for (const { id, fields } of plan) await createRow("news", fields, id);
+  await createRows("news", plan);
 
   // Old news goes for good (it is fetched again only while it is in a feed,
   // and by then it is too old to be kept). Starred items stay.
