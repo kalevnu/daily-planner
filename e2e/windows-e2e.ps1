@@ -673,6 +673,59 @@ $after = Cell "select count(*) from events where id like 'hyu-grad:%' and delete
 Check "학사일정 새로 받기가 답을 주고 일정이 남아 있음" ([bool]$status -and [int]$after -ge 80) "$(if ($status) { $status.Current.Name }) count=$after"
 Shot "09-settings"
 
+# ---- 오늘의 AI 소식: the real sites, the tab, the briefing ------------------------
+# The app fetches the sources on start; by now it has had minutes.
+$news = 0
+for ($i = 0; $i -lt 60 -and [int]$news -lt 10; $i++) { Start-Sleep -Seconds 1; $news = Cell "select count(*) from news" }
+$newsStatus = "$(Cell "select value from settings where id='news_status'")"
+Write-Host "news_status: $newsStatus"
+$okSources = @()
+try { $okSources = @(($newsStatus | ConvertFrom-Json).PSObject.Properties | Where-Object { $_.Value.ok } | ForEach-Object { "$($_.Name)=$($_.Value.count)" }) } catch {}
+Check "AI 소식을 실제 사이트에서 받아옴 (10개 이상)" ([int]$news -ge 10) "count=$news"
+Check "소식 출처 12곳 중 10곳 이상이 응답" ($okSources.Count -ge 10) ($okSources -join " ")
+$cats = Sql "select category, count(*) from news group by category"
+Write-Host "news by category: $(($cats | ForEach-Object { "$($_[0])=$($_[1])" }) -join ' ')"
+Check "소식이 분야별로 나뉨 (3개 분야 이상)" ($cats.Count -ge 3) "$(($cats | ForEach-Object { "$($_[0])=$($_[1])" }) -join ' ')"
+$main = First "Daily Planner"
+$nav = Uia $main.Hwnd "*AI 소식*" -Like
+Check "왼쪽 메뉴에 'AI 소식'" ([bool]$nav) $(if ($nav) { $nav.Current.Name })
+if ($nav) { ClickEl $nav }
+Start-Sleep -Seconds 2
+Check "AI 소식 탭이 열리고 '새로 받기' 버튼이 있음" ([bool](Uia $main.Hwnd "새로 받기"))
+Check "AI 소식 탭에 분야 칩 (Physical AI·로봇)" ([bool](Uia $main.Hwnd "Physical AI·로봇"))
+Shot "09a-news-tab"
+$star = Uia $main.Hwnd "저장"
+if ($star) { ClickEl $star }
+$starred = 0
+for ($i = 0; $i -lt 5 -and [int]$starred -lt 1; $i++) { Start-Sleep -Seconds 1; $starred = Cell "select count(*) from news where starred_at is not null" }
+Check "☆를 누르면 저장됨" ([int]$starred -eq 1) "starred=$starred"
+$add = Uia $main.Hwnd "할 일로 추가"
+if ($add) { ClickEl $add }
+$readTask = 0
+for ($i = 0; $i -lt 5 -and [int]$readTask -lt 1; $i++) { Start-Sleep -Seconds 1; $readTask = Cell "select count(*) from tasks t join lists l on t.list_id = l.id where t.title like '읽기:%' and l.name = '개인' and t.note like 'http%'" }
+Check "'할 일로 추가'하면 개인 목록에 '읽기:' 할 일과 원문 주소가 생김" ([int]$readTask -eq 1) "tasks=$readTask"
+# The later checks count tasks; take it out again.
+$py = "import sqlite3,sys,datetime; c=sqlite3.connect(sys.argv[1]); t=datetime.datetime.utcnow().isoformat()+'Z'; c.execute('update tasks set deleted_at=?, updated_at=? where note like ? and deleted_at is null', (t, t, 'http%')); c.commit()"
+python -c $py $DbPath
+$browsersBefore = @(Get-Process msedge, chrome, firefox, OpenWith -ErrorAction SilentlyContinue).Count
+$open = Uia $main.Hwnd "원문 열기"
+if ($open) { ClickEl $open }
+$browsersAfter = 0
+for ($i = 0; $i -lt 10 -and $browsersAfter -le $browsersBefore; $i++) { Start-Sleep -Seconds 1; $browsersAfter = @(Get-Process msedge, chrome, firefox, OpenWith -ErrorAction SilentlyContinue).Count }
+$read = Cell "select count(*) from news where read_at is not null"
+Check "↗ 원문 열기: 읽음 표시 + 브라우저가 열림" ([int]$read -ge 1 -and $browsersAfter -gt $browsersBefore) "read=$read browsers $browsersBefore -> $browsersAfter"
+Shot "09b-news-opened"
+Get-Process msedge, chrome, firefox, OpenWith -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+Keys "^%b"; Start-Sleep -Seconds 3
+$briefing = First "오늘 브리핑"
+$section = if ($briefing) { Uia $briefing.Hwnd "*오늘의 AI 소식*" -Like } else { $null }
+Check "브리핑에 '오늘의 AI 소식'이 보임" ([bool]$section) $(if ($section) { $section.Current.Name })
+Check "브리핑에 'AI 소식 전체 보기' 버튼" ($briefing -and [bool](Uia $briefing.Hwnd "AI 소식 전체 보기 ›"))
+Shot "09c-news-briefing"
+foreach ($b in (Visible "오늘 브리핑")) { [W]::PostMessage($b.Hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+Start-Sleep -Seconds 1
+
 # ---- closing the main window keeps the app in the tray ----------------------------
 $main = (First "Daily Planner")
 [W]::PostMessage($main.Hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
@@ -684,7 +737,7 @@ Stop-App
 
 # ---- upgrade: a database made by 0.4 (no tasks.sort_order) is brought up to date ----
 $before = Cell "select count(*) from tasks where deleted_at is null"
-$py = "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('ALTER TABLE tasks DROP COLUMN sort_order'); c.execute('PRAGMA user_version = 1'); c.commit()"
+$py = "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('ALTER TABLE tasks DROP COLUMN sort_order'); c.execute('DROP TABLE IF EXISTS news'); c.execute('PRAGMA user_version = 1'); c.commit()"
 python -c $py $DbPath
 # One-column rows unroll in PowerShell, so ask for a single number instead.
 $hasOrder = "select count(*) from pragma_table_info('tasks') where name = 'sort_order'"
@@ -692,7 +745,8 @@ Check "옛 버전 DB 흉내: sort_order 열 없음, 버전 1" ((Cell $hasOrder) 
 Start-App | Out-Null
 Start-Sleep -Seconds 3
 $hasBase = "select count(*) from sqlite_master where name = 'sync_base'"
-Check "업데이트한 앱이 열·동기화 표를 더하고 DB 버전을 3으로 올림" ((Cell $hasOrder) -eq 1 -and (Cell $hasBase) -eq 1 -and (Cell "PRAGMA user_version") -eq 3) "sort_order=$(Cell $hasOrder) sync_base=$(Cell $hasBase) version=$(Cell 'PRAGMA user_version')"
+$hasNews = "select count(*) from sqlite_master where name = 'news'"
+Check "업데이트한 앱이 열·동기화 표·소식 표를 더하고 DB 버전을 4로 올림" ((Cell $hasOrder) -eq 1 -and (Cell $hasBase) -eq 1 -and (Cell $hasNews) -eq 1 -and (Cell "PRAGMA user_version") -eq 4) "sort_order=$(Cell $hasOrder) sync_base=$(Cell $hasBase) news=$(Cell $hasNews) version=$(Cell 'PRAGMA user_version')"
 Check "예전 할 일이 그대로 남음" ((Cell "select count(*) from tasks where deleted_at is null") -eq $before) "before=$before"
 Stop-App
 

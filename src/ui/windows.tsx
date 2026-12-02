@@ -1,5 +1,6 @@
 // Content of the secondary windows: the morning briefing, the "today" sticky
 // and individual sticky notes.
+import { NewsBriefing } from "./news";
 import { useEffect, useRef, useState } from "react";
 import { buildToday } from "../core/today";
 import { formatDateKo, formatTimeKo, timePart } from "../core/dates";
@@ -170,6 +171,7 @@ export function BriefingWindow() {
     <div className="briefing">
       <div className="briefing-scroll">
         <TodayView briefing onOpenTask={(t) => setEditId(t.id)} selectedTaskId={editId ?? undefined} />
+        <NewsBriefing />
       </div>
       {editId && (
         <div className="overlay-editor">

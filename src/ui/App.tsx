@@ -3,10 +3,12 @@ import type { Task, TaskList } from "../core/types";
 import { buildToday } from "../core/today";
 import { createRow, deleteRow, listAll, updateRow } from "../data/store";
 import { onAppEvent } from "../platform/desktop";
+import { NEWS_ENABLED_KEY } from "../data/news";
 import { LIST_COLORS } from "./actions";
 import { CalendarView } from "./CalendarView";
 import { EventEditor, type EventDraft } from "./EventEditor";
 import { useTable, useToday } from "./hooks";
+import { NewsView } from "./news";
 import { NotesView } from "./notes";
 import { SettingsView } from "./SettingsView";
 import { TaskEditor } from "./TaskEditor";
@@ -14,7 +16,7 @@ import { ListView, UpcomingView } from "./TaskListViews";
 import { Toasts } from "./toast";
 import { TodayView } from "./TodayView";
 
-type View = "today" | "upcoming" | "calendar" | "notes" | "settings" | `list:${string}`;
+type View = "today" | "upcoming" | "calendar" | "notes" | "news" | "settings" | `list:${string}`;
 
 function NavItem({ active, icon, label, count, onClick }: { active: boolean; icon: string; label: string; count?: number; onClick: () => void }) {
   return (
@@ -76,6 +78,9 @@ export function App() {
   const events = useTable("events");
   const lists = [...useTable("lists")].sort((a, b) => a.sort_order - b.sort_order);
   const summary = buildToday(tasks, events, today);
+  const news = useTable("news");
+  const newsOn = useTable("settings").find((s) => s.id === NEWS_ENABLED_KEY)?.value !== "0";
+  const unreadNews = newsOn ? news.filter((n) => n.digest_date === today && !n.read_at).length : 0;
 
   useEffect(() => {
     let off = () => {};
@@ -99,6 +104,8 @@ export function App() {
     content = <CalendarView onOpenTask={openTask} />;
   } else if (view === "notes") {
     content = <NotesView />;
+  } else if (view === "news") {
+    content = <NewsView />;
   } else if (view === "settings") {
     content = <SettingsView />;
   } else {
@@ -116,6 +123,7 @@ export function App() {
         <NavItem active={view === "upcoming"} icon="▤" label="예정" count={summary.upcoming.length} onClick={() => go("upcoming")} />
         <NavItem active={view === "calendar"} icon="▦" label="캘린더" onClick={() => go("calendar")} />
         <NavItem active={view === "notes"} icon="✎" label="메모" onClick={() => go("notes")} />
+        <NavItem active={view === "news"} icon="✦" label="AI 소식" count={unreadNews} onClick={() => go("news")} />
 
         <div className="nav-heading">
           목록

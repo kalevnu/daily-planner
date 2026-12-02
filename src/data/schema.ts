@@ -43,6 +43,19 @@ export const COLUMNS: Record<TableName, Record<string, ColumnType>> = {
     height: "REAL",
   },
   settings: { value: "TEXT" },
+  news: {
+    source: "TEXT",
+    title: "TEXT",
+    url: "TEXT",
+    summary: "TEXT",
+    published_at: "TEXT",
+    category: "TEXT",
+    score: "REAL",
+    digest_date: "TEXT",
+    also: "TEXT",
+    read_at: "TEXT",
+    starred_at: "TEXT",
+  },
 };
 
 export const SYNC_COLUMNS = ["id", "created_at", "updated_at", "deleted_at"] as const;
@@ -75,4 +88,5 @@ export const SYNC_BASE_SQL = `CREATE TABLE IF NOT EXISTS sync_base (
 
 // 2: tasks.sort_order (hand-made order inside a list).
 // 3: sync_base table (cloud sync).
-export const SCHEMA_VERSION = 3;
+// 4: news table (오늘의 AI 소식, this PC only).
+export const SCHEMA_VERSION = 4;

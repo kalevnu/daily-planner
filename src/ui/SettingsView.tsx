@@ -10,6 +10,7 @@ import { ACADEMIC_SYNCED_KEY, refreshAcademic } from "../data/academic";
 import { isAcademic } from "../core/academic";
 import { useTable } from "./hooks";
 import { SyncSettings } from "./SyncSettings";
+import { NewsSettings } from "./news";
 
 function Toggle({ label, on, onChange, disabled }: { label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -284,6 +285,8 @@ export function SettingsView() {
       <SyncSettings />
 
       <AcademicRow />
+
+      <NewsSettings />
 
       <UpdateRow />
 

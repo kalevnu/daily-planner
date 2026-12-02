@@ -28,6 +28,7 @@
     "global-shortcut:allow-unregister-all",
     "updater:default",
     "process:default",
+    "opener:default",
     {
       "identifier": "http:default",
       "allow": [
@@ -36,6 +37,42 @@
         },
         {
           "url": "https://www.grad.hanyang.ac.kr/*"
+        },
+        {
+          "url": "https://www.aitimes.com/*"
+        },
+        {
+          "url": "https://news.hada.io/*"
+        },
+        {
+          "url": "https://openai.com/*"
+        },
+        {
+          "url": "https://www.anthropic.com/*"
+        },
+        {
+          "url": "https://deepmind.google/*"
+        },
+        {
+          "url": "https://huggingface.co/*"
+        },
+        {
+          "url": "https://blogs.nvidia.com/*"
+        },
+        {
+          "url": "https://www.therobotreport.com/*"
+        },
+        {
+          "url": "https://spectrum.ieee.org/*"
+        },
+        {
+          "url": "https://techcrunch.com/*"
+        },
+        {
+          "url": "https://www.theverge.com/*"
+        },
+        {
+          "url": "https://www.technologyreview.com/*"
         }
       ]
     }
