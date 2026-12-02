@@ -227,6 +227,35 @@ export function classify(item: Pick<RawNews, "title" | "summary">, source: NewsS
   return source.category;
 }
 
+// Papers split once more by field. Abstracts name their field plainly, so
+// broader words work here than for news; robots first, then vision, then
+// language (a vision-language model is a vision paper).
+export type PaperTopic = "llm" | "physical" | "vision" | "other";
+
+export const PAPER_TOPICS: { id: PaperTopic; label: string }[] = [
+  { id: "llm", label: "LLM" },
+  { id: "physical", label: "Physical AI·로봇" },
+  { id: "vision", label: "비전" },
+  { id: "other", label: "기타" },
+];
+
+const PAPER_RULES: [PaperTopic, RegExp][] = [
+  ["physical", /robot|humanoid|embodied|manipulat|locomotion|grasp|dexterous|quadruped|\bvla\b|vision-language-action|sim-?to-?real|autonomous driving|self-driving|driving|navigation|world model|policy learning|imitation learning|teleoperation|physical ai/i],
+  ["vision", /\bvision\b|visual|image|video|pixel|3d|point cloud|gaussian splatting|nerf|segmentation|detection|depth|pose|diffusion|text-to-image|text-to-video|multimodal|\bvlms?\b|\bmllms?\b|camera|scene|render/i],
+  ["llm", /language model|\bllms?\b|\blms?\b|reasoning|agent|token|prompt|instruction|chain-of-thought|reinforcement learning from|rlhf|alignment|retrieval|\brag\b|code generation|\bcoding\b|math|transformer|attention|pretrain|fine-tun|text|dialog|chat/i],
+];
+
+export function paperTopic(item: Pick<RawNews, "title" | "summary">): PaperTopic {
+  const title = item.title;
+  const text = `${item.title} ${item.summary}`;
+  // The title decides when it names a field; the abstract otherwise.
+  for (const [topic, re] of PAPER_RULES) if (re.test(title)) return topic;
+  for (const [topic, re] of PAPER_RULES) if (re.test(text)) return topic;
+  return "other";
+}
+
+export const paperTopicLabel = (t: PaperTopic) => PAPER_TOPICS.find((x) => x.id === t)?.label ?? t;
+
 export function isAiRelated(item: Pick<RawNews, "title" | "summary">): boolean {
   const text = `${item.title} ${item.summary}`;
   return AI_WORDS.test(text) || RULES.some(([, re]) => re.test(text));
@@ -321,7 +350,7 @@ export interface NewsFields {
 }
 
 export const MAX_AGE_DAYS = 4; // older items in a feed are not news any more
-export const PAPERS_PER_DAY = 15;
+export const PAPERS_PER_DAY = 30;
 
 // Which fetched items become new rows today: AI-related, recent, not seen
 // before (by address or as the same story from another source), papers

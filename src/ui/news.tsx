@@ -1,7 +1,7 @@
 // 오늘의 AI 소식: the briefing's short list, the AI 소식 tab and its settings.
 import { useEffect, useState } from "react";
 import type { NewsItem } from "../core/types";
-import { NEWS_CATEGORIES, NEWS_SOURCES, categoryLabel, clip, latestDigestDay, parseKeywords, pickTop, type NewsCategory } from "../core/news";
+import { NEWS_CATEGORIES, NEWS_SOURCES, PAPER_TOPICS, categoryLabel, clip, latestDigestDay, paperTopic, paperTopicLabel, parseKeywords, pickTop, type NewsCategory, type PaperTopic } from "../core/news";
 import { formatDateKo } from "../core/dates";
 import { getSetting, listAll, setSetting, updateRow } from "../data/store";
 import {
@@ -22,6 +22,9 @@ import { addTask } from "./actions";
 import { useTable, useToday } from "./hooks";
 import { showToast } from "./toast";
 import { EmptyLine, Section } from "./tasks";
+
+// "논문 · 비전" for papers, the category for the rest.
+const tagLabel = (n: NewsItem) => (n.category === "paper" ? `논문 · ${paperTopicLabel(paperTopic(n))}` : categoryLabel(n.category));
 
 const sourceName = (id: string) => NEWS_SOURCES.find((s) => s.id === id)?.name ?? id;
 
@@ -95,7 +98,7 @@ function NewsLine({ n }: { n: NewsItem }) {
   return (
     <div className={`news-line ${n.read_at ? "read" : ""}`} onClick={() => setOpen(!open)}>
       <div className="news-line-head">
-        <span className={`news-tag tag-${n.category}`}>{categoryLabel(n.category)}</span>
+        <span className={`news-tag tag-${n.category}`}>{tagLabel(n)}</span>
         <span className="news-title">{n.title}</span>
         <NewsActions n={n} />
       </div>
@@ -111,7 +114,7 @@ function NewsCard({ n }: { n: NewsItem }) {
   return (
     <article className={`news-card ${n.read_at ? "read" : ""}`}>
       <div className="news-line-head">
-        <span className={`news-tag tag-${n.category}`}>{categoryLabel(n.category)}</span>
+        <span className={`news-tag tag-${n.category}`}>{tagLabel(n)}</span>
         <button className="news-title link-like" onClick={() => openItem(n)}>
           {n.title}
         </button>
@@ -182,6 +185,7 @@ export function NewsView() {
   const { enabled, fetchedAt } = useNewsSettings();
   const [day, setDay] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [topic, setTopic] = useState<PaperTopic | "all">("all");
   const shown = day ?? latestDigestDay(news, today) ?? today;
 
   if (!enabled) {
@@ -201,7 +205,11 @@ export function NewsView() {
   const items =
     filter === "starred"
       ? news.filter((n) => n.starred_at).sort((a, b) => (b.starred_at ?? "").localeCompare(a.starred_at ?? ""))
-      : news.filter((n) => n.digest_date === shown && (filter === "all" || n.category === filter)).sort((a, b) => b.score - a.score);
+      : news
+          .filter((n) => n.digest_date === shown && (filter === "all" || n.category === filter))
+          .filter((n) => filter !== "paper" || topic === "all" || paperTopic(n) === topic)
+          .sort((a, b) => b.score - a.score);
+  const papersOfDay = news.filter((n) => n.digest_date === shown && n.category === "paper");
   const days = [...new Set(news.map((n) => n.digest_date))].sort();
   const prev = days.filter((d) => d < shown).pop();
   const next = days.find((d) => d > shown);
@@ -238,6 +246,20 @@ export function NewsView() {
           ))}
         </span>
       </div>
+
+      {filter === "paper" && (
+        <div className="news-subfilters" role="group" aria-label="논문 분야">
+          {(["all", ...PAPER_TOPICS.map((t) => t.id)] as (PaperTopic | "all")[]).map((t) => {
+            const count = t === "all" ? papersOfDay.length : papersOfDay.filter((n) => paperTopic(n) === t).length;
+            const label = t === "all" ? "모든 논문" : paperTopicLabel(t);
+            return (
+              <button key={t} className={`chip chip-sub ${topic === t ? "chip-on" : ""}`} aria-label={`논문 분야 ${label}`} onClick={() => setTopic(t)}>
+                {label} <span className="chip-count">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="news-cards">
         {items.map((n) => (

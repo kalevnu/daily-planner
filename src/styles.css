@@ -1803,3 +1803,15 @@ kbd {
 .news-source .warn {
   color: var(--danger);
 }
+.news-subfilters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: -4px 0 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+.chip-count {
+  color: var(--text-3);
+  margin-left: 2px;
+}
