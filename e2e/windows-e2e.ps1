@@ -695,6 +695,15 @@ Start-Sleep -Seconds 2
 Check "AI 소식 탭이 열리고 '새로 받기' 버튼이 있음" ([bool](Uia $main.Hwnd "새로 받기"))
 Check "AI 소식 탭에 분야 칩 (Physical AI·로봇)" ([bool](Uia $main.Hwnd "Physical AI·로봇"))
 Shot "09a-news-tab"
+$paperChip = Uia $main.Hwnd "논문"
+if ($paperChip) { ClickEl $paperChip; Start-Sleep -Seconds 1 }
+$subs = @("LLM", "Physical AI·로봇", "비전", "기타") | Where-Object { Uia $main.Hwnd "논문 분야 $_" }
+Check "논문 칩을 누르면 세부 분야 칩 (LLM·Physical AI·비전·기타)" ($subs.Count -eq 4) ($subs -join ", ")
+$vision = Uia $main.Hwnd "논문 분야 비전"
+if ($vision) { ClickEl $vision; Start-Sleep -Seconds 1 }
+Shot "09d-news-papers-vision"
+$allChip = Uia $main.Hwnd "전체"
+if ($allChip) { ClickEl $allChip; Start-Sleep -Seconds 1 }
 $star = Uia $main.Hwnd "저장"
 if ($star) { ClickEl $star }
 $starred = 0

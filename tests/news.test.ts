@@ -16,6 +16,7 @@ import {
   parseHfPapers,
   parseKeywords,
   pickTop,
+  paperTopic,
   planNews,
   plainText,
   sameStory,
@@ -196,10 +197,26 @@ describe("planNews", () => {
   });
 
   it("keeps the most liked papers only", () => {
-    const papers = Array.from({ length: 30 }, (_, i) => raw({ source: "hf-papers", url: `https://huggingface.co/papers/${i}`, title: `${"abcdefghijklmnopqrstuvwxyzABCD"[i]}alpha ${i}beta ${i}gamma ${i}delta`, upvotes: i }));
+    const papers = Array.from({ length: 40 }, (_, i) => raw({ source: "hf-papers", url: `https://huggingface.co/papers/${i}`, title: `${"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN"[i]}alpha ${i}beta ${i}gamma ${i}delta`, upvotes: i }));
     const plan = planNews(papers, [], { keywords: [], now, today });
-    expect(plan).toHaveLength(15);
-    expect(Math.min(...plan.map((p) => Number(p.fields.url.split("/").pop())))).toBe(15);
+    expect(plan).toHaveLength(30);
+    expect(Math.min(...plan.map((p) => Number(p.fields.url.split("/").pop())))).toBe(10);
+  });
+});
+
+describe("paper fields", () => {
+  const p = (title: string, summary = "") => paperTopic({ title, summary });
+  it("splits papers into LLM, Physical AI, vision and the rest", () => {
+    expect(p("VLA-2: Scaling Vision-Language-Action Models for Dexterous Manipulation")).toBe("physical");
+    expect(p("Learning Humanoid Locomotion from Human Videos")).toBe("physical");
+    expect(p("SAM 4: Segment Anything in Videos")).toBe("vision");
+    expect(p("Qwen-VL 3: a multimodal model for documents")).toBe("vision");
+    expect(p("Scaling Test-Time Reasoning in Large Language Models")).toBe("llm");
+    expect(p("LegoReview: Scaling Code Review Data", "We build a dataset of code review comments to train LLMs.")).toBe("llm");
+    expect(p("Weather forecasting at kilometer scale", "global climate simulation")).toBe("other");
+  });
+  it("lets the title decide over the abstract", () => {
+    expect(p("A robot that sorts laundry", "we fine-tune a large language model planner")).toBe("physical");
   });
 });
 
