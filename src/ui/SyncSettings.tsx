@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getSyncStatus, saveServerConfig, serverConfig, signIn, signOut, signUp, syncNow, watchSyncStatus, type SyncStatus } from "../data/cloud";
+import { getSyncStatus, saveServerConfig, serverConfig, signIn, signOut, signUp, syncNow, watchSyncStatus, WAITING_FOR_NETWORK, type SyncStatus } from "../data/cloud";
 
 function useSyncStatus(): SyncStatus {
   const [s, setS] = useState(getSyncStatus);
@@ -49,6 +49,13 @@ export function SyncSettings() {
   const [editServer, setEditServer] = useState(false);
 
   const act = async (fn: () => Promise<void>) => {
+    setMessage(null);
+    if (s.phase === "signed-out") {
+      // The buttons stay pressable; say what is missing instead of greying them out.
+      if (!email.trim() || !password) return setMessage("이메일과 비밀번호를 넣어 주세요.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setMessage("이메일 주소 형식을 확인해 주세요.");
+      if (password.length < 6) return setMessage("비밀번호는 6자 이상이어야 해요.");
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -62,10 +69,11 @@ export function SyncSettings() {
 
   const signedIn = s.phase === "idle" || s.phase === "syncing" || s.phase === "error";
   let desc = "같은 계정으로 로그인한 PC끼리 할 일·일정·메모·목록이 자동으로 맞춰져요.";
+  if (s.phase === "checking") desc = "로그인 상태를 확인하는 중...";
   if (s.phase === "unconfigured") desc = "동기화 서버(Supabase) 주소와 공개 키를 넣어 주세요.";
   if (s.phase === "syncing") desc = `${s.email} · 동기화 중...`;
   if (s.phase === "idle") desc = `${s.email} · ${s.lastSyncedAt ? `${when(s.lastSyncedAt)} 동기화됨` : "곧 동기화해요"}`;
-  if (s.phase === "error") desc = `${s.email} · 동기화 실패: ${s.error}`;
+  if (s.phase === "error") desc = s.error === WAITING_FOR_NETWORK ? `${s.email ?? ""} · ${WAITING_FOR_NETWORK}` : `${s.email} · 동기화 실패: ${s.error}`;
 
   return (
     <>
@@ -88,7 +96,7 @@ export function SyncSettings() {
               </button>
             </>
           )}
-          {!signedIn && s.phase !== "unconfigured" && (
+          {s.phase === "signed-out" && (
             <button className="link-btn" onClick={() => setEditServer((v) => !v)}>
               서버 바꾸기
             </button>
@@ -101,6 +109,7 @@ export function SyncSettings() {
       {s.phase === "signed-out" && (
         <form
           className="sync-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             act(() => signIn(email, password));
@@ -109,13 +118,13 @@ export function SyncSettings() {
           <input type="email" placeholder="이메일" aria-label="동기화 이메일" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input type="password" placeholder="비밀번호 (6자 이상)" aria-label="동기화 비밀번호" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <div className="button-row">
-            <button className="btn btn-primary" type="submit" disabled={busy || !email || !password}>
+            <button className="btn btn-primary" type="submit" disabled={busy}>
               로그인
             </button>
             <button
               className="btn"
               type="button"
-              disabled={busy || !email || !password}
+              disabled={busy}
               onClick={() =>
                 act(async () => {
                   const ok = await signUp(email, password);

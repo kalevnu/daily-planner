@@ -36,6 +36,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   public struct RECT { public int L, T, R, B; }
   public static List<IntPtr> All() {
     var l = new List<IntPtr>();
@@ -179,6 +180,25 @@ function AcademicPixels($win) {
   }
   $g.Dispose(); $bmp.Dispose()
   return $n
+}
+# Sticky windows sit where they like and can cover what a check needs (on
+# some dates today's cell or the sticky's own item). Park them at the screen's
+# right edge, and put them back afterwards.
+function ParkWindows($titles) {
+  $edge = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Right - 40
+  $parked = @()
+  foreach ($t in $titles) {
+    foreach ($w in (Visible $t)) {
+      $parked += $w
+      [W]::SetWindowPos($w.Hwnd, [IntPtr]::Zero, $edge, $w.T, 0, 0, 0x15) | Out-Null
+    }
+  }
+  Start-Sleep -Milliseconds 500
+  return $parked
+}
+function UnparkWindows($parked) {
+  foreach ($w in $parked) { [W]::SetWindowPos($w.Hwnd, [IntPtr]::Zero, $w.L, $w.T, 0, 0, 0x15) | Out-Null }
+  Start-Sleep -Milliseconds 500
 }
 # Today's cell is framed in the accent blue (#2f6fed light / #6a9bff dark).
 # Count those pixels below the toolbar, where nothing else uses the color.
@@ -413,6 +433,7 @@ Shot "07-quick-add"
 
 # ---- today sticky: tap a task to edit it right there -----------------------------
 $today = (First "오늘 할 일")
+$parkedNotes = ParkWindows @("메모")
 if ($today) {
   $item = Uia $today.Hwnd "*e2e alarm*" -Like
   Check "오늘 할 일 스티커에 새 할 일이 보임" ([bool]$item)
@@ -509,6 +530,7 @@ if ($nav) { ClickEl $nav }
 Start-Sleep -Seconds 2
 Check "캘린더가 이번 달 제목으로 열림" ([bool](Uia $main.Hwnd (Get-Date -Format "yyyy년 M월")))
 $main = First "Daily Planner"
+$parkedNotes += ParkWindows @("오늘 할 일")
 $framed = TodayFramePixels $main
 Check "오늘 칸에 파란 테두리와 날짜 표시" ($framed -gt 150) "accent px=$framed"
 Shot "07a-calendar-today"
@@ -532,6 +554,7 @@ if ($todayBtn) {
   for ($i = 0; $i -lt 5; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32]::MaxValue - 119, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
   Start-Sleep -Seconds 1
 }
+UnparkWindows $parkedNotes
 
 # ---- 학사일정: bundled on first run, shown with 🎓, can be hidden --------------------
 $academic = Cell "select count(*) from events where id like 'hyu-grad:%' and deleted_at is null"
@@ -792,6 +815,10 @@ if (-not $SbUrl -or -not $SbKey) {
   Start-App | Out-Null
   Check "새 PC 흉내: 빈 DB로 시작 (기본 목록 2개, 환영 메모)" ((Cell "select count(*) from lists") -eq 2 -and (Cell "select count(*) from tasks") -eq 0)
   foreach ($b in (Visible "오늘 브리핑")) { [W]::PostMessage($b.Hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+  OpenSettings
+  $join = Uia $main.Hwnd "처음이면 가입"
+  if ($join) { ClickEl $join }
+  Check "빈 칸으로 '처음이면 가입'을 누르면 무엇을 넣을지 알려줌" ([bool](Uia $main.Hwnd "이메일과 비밀번호를 넣어 주세요."))
   Check "새 PC에서 같은 계정으로 로그인" (SignInHere)
   Start-Sleep -Seconds 3
   $t = Cell "select count(*) from tasks where deleted_at is null"
@@ -806,6 +833,35 @@ if (-not $SbUrl -or -not $SbKey) {
   $rowsAfter = SbRows $token
   Check "서버의 목록도 2개 그대로" ((Live $rowsAfter "lists").Count -eq 2) "lists=$((Live $rowsAfter 'lists').Count)"
   Shot "11-sync-second-pc"
+  Stop-App
+
+  # ---- start before the network is up, with the hour-long token run out ----
+  # (Windows login autostart, or waking from sleep.) The sign-in must survive.
+  $hostsFile = "$env:SystemRoot\System32\drivers\etc\hosts"
+  $sbHost = ([uri]$SbUrl).Host
+  Copy-Item $hostsFile "$hostsFile.bak" -Force
+  $shifted = $false
+  try {
+    Add-Content $hostsFile "`r`n127.0.0.1 $sbHost"
+    ipconfig /flushdns | Out-Null
+    Set-Date (Get-Date).AddHours(2) | Out-Null; $shifted = $true   # the access token now looks expired
+    Start-App | Out-Null
+    OpenSettings
+    $wait = $null
+    for ($i = 0; $i -lt 30 -and -not $wait; $i++) { Start-Sleep -Seconds 1; $wait = Uia $main.Hwnd "*인터넷 연결을 기다리는 중*" -Like }
+    if (-not $wait) { UiaDump $main.Hwnd "offline start" }
+    Check "인터넷 없이 시작해도 로그인이 풀리지 않음 (연결 기다리는 중)" ([bool]$wait -and -not (Uia $main.Hwnd "동기화 이메일"))
+    Shot "12-sync-offline-start"
+  } finally {
+    Copy-Item "$hostsFile.bak" $hostsFile -Force
+    ipconfig /flushdns | Out-Null
+    if ($shifted) { Set-Date (Get-Date).AddHours(-2) | Out-Null }
+  }
+  $back = $null
+  for ($i = 0; $i -lt 75 -and -not $back; $i++) { Start-Sleep -Seconds 1; $back = Uia $main.Hwnd "*동기화됨" -Like }
+  if (-not $back) { UiaDump $main.Hwnd "back online" }
+  Check "인터넷이 돌아오면 다시 로그인 없이 동기화됨" ([bool]$back -and -not (Uia $main.Hwnd "동기화 이메일"))
+  Shot "13-sync-back-online"
   Stop-App
 }
 
