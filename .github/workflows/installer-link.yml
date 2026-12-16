@@ -1,0 +1,34 @@
+# Adds DailyPlanner-Setup.exe (a copy of the release's installer under a name
+# that never changes) to a release that was published without it, so
+# releases/latest/download/DailyPlanner-Setup.exe works. release.yml does
+# this itself for every new release.
+name: installer-link
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.6.1 (empty: the latest release)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${TAG:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
+          mkdir dl && cd dl
+          gh release download "$tag" -R "$REPO" -p '*_x64-setup.exe'
+          ls -la
+          mv ./*_x64-setup.exe DailyPlanner-Setup.exe
+          gh release upload "$tag" -R "$REPO" DailyPlanner-Setup.exe --clobber
+          echo "Attached DailyPlanner-Setup.exe to $tag"
