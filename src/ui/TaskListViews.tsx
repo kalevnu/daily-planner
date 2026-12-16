@@ -1,5 +1,5 @@
 import type { Task } from "../core/types";
-import { addDays, formatDateKo, relativeDayKo } from "../core/dates";
+import { addDays, formatDateKo } from "../core/dates";
 import { compareTasks } from "../core/today";
 import { compareListOrder } from "../core/order";
 import { SortableTaskList } from "./sortable";
@@ -32,7 +32,7 @@ export function UpcomingView({ onOpenTask, selectedTaskId }: Props) {
         const items = tasks.filter((t) => t.due_date === d).sort(compareTasks);
         if (!items.length) return null;
         return (
-          <Section key={d} title={`${relativeDayKo(d, today)} · ${formatDateKo(d)}`} count={items.length}>
+          <Section key={d} title={d === addDays(today, 1) ? `내일 · ${formatDateKo(d)}` : formatDateKo(d)} count={items.length}>
             <div className="task-list">
               {items.map((t) => (
                 <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} compact />
@@ -88,14 +88,14 @@ export function ListView({ listId, onOpenTask, selectedTaskId }: Props & { listI
       <QuickAdd defaults={{ list_id: listId }} autoFocus />
       <SortableTaskList
         tasks={todo}
-        renderItem={(t) => <TaskItem task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} />}
+        renderItem={(t) => <TaskItem task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} hideList />}
       />
       {todo.length === 0 && <EmptyLine>남은 할 일이 없어요.</EmptyLine>}
       {done.length > 0 && (
         <Section title="완료" count={done.length} collapsible defaultOpen={false}>
           <div className="task-list">
             {done.slice(0, 50).map((t) => (
-              <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} />
+              <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} hideList />
             ))}
           </div>
         </Section>

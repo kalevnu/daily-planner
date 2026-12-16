@@ -416,6 +416,7 @@ $input = Uia $main.Hwnd "*할 일 추가*" -Like
 Check "메인 창의 빠른 입력란 찾음" ([bool]$input)
 # Click a part of the input no sticky covers, so the keys land in it.
 function FocusInput { if ($input) { $pt = ClearPoint $input.Current.BoundingRectangle; Click $pt[0] $pt[1]; Start-Sleep -Milliseconds 500 } }
+function ClickClear($el) { $pt = ClearPoint $el.Current.BoundingRectangle; Click $pt[0] $pt[1]; Start-Sleep -Milliseconds 500 }
 function WaitRows($query) { $r = $null; for ($i = 0; $i -lt 10; $i++) { Start-Sleep -Seconds 1; $r = Sql $query; if ($r.Count) { return ,$r }; }; return ,@() }
 FocusInput
 $due = (Get-Date).AddMinutes(1)
@@ -429,7 +430,22 @@ Paste ("{0}월 {1}일까지 e2e 마감 보고서" -f $dl.Month, $dl.Day)
 Keys "{ENTER}"
 $t2 = WaitRows "select title, due_date from tasks where title like '%e2e 마감%'"
 Check "'10월 31일까지 …' 식 입력에서 제목이 온전하고 날짜가 잡힘" ($t2.Count -eq 1 -and $t2[0][0] -eq "e2e 마감 보고서" -and $t2[0][1] -eq $dl.ToString("yyyy-MM-dd")) ($t2 | ConvertTo-Json -Compress)
+# "매주 월요일 ..." makes a weekly task that starts on the next Monday.
+FocusInput
+Paste "매주 월요일 e2e 주간회의"
+Keys "{ENTER}"
+$t3 = WaitRows "select title, due_date, rrule from tasks where title like '%e2e 주간회의%'"
+$mon = $null; if ($t3.Count) { $mon = [datetime]::ParseExact($t3[0][1], "yyyy-MM-dd", $null) }
+Check "'매주 월요일 …' 입력이 매주 반복 할 일로 저장됨" ($t3.Count -eq 1 -and $t3[0][0] -eq "e2e 주간회의" -and $t3[0][2] -eq "FREQ=WEEKLY;BYDAY=MO" -and $mon.DayOfWeek -eq "Monday" -and $mon -ge (Get-Date).Date -and $mon -lt (Get-Date).Date.AddDays(7)) ($t3 | ConvertTo-Json -Compress)
 Shot "07-quick-add"
+# The task panel closes with Esc.
+$row = Uia $main.Hwnd "*e2e alarm*" -Like
+if ($row) { ClickClear $row }
+Start-Sleep -Seconds 1
+$opened = [bool](Uia $main.Hwnd "우선순위")
+Keys "{ESC}"
+Start-Sleep -Seconds 1
+Check "할 일 상세창이 Esc로 닫힘" ($opened -and -not (Uia $main.Hwnd "우선순위")) "opened=$opened"
 
 # ---- today sticky: tap a task to edit it right there -----------------------------
 $today = (First "오늘 할 일")
@@ -455,7 +471,6 @@ if ($today) {
 
 # ---- list sticky: one list on the desktop, deadlines in a column on the right ----
 # Click a control at a spot no sticky covers (UIA Invoke is not offered for text).
-function ClickClear($el) { $pt = ClearPoint $el.Current.BoundingRectangle; Click $pt[0] $pt[1]; Start-Sleep -Milliseconds 500 }
 # What UI Automation sees in a window, for the log.
 function UiaDump($hwnd, $label) {
   try {

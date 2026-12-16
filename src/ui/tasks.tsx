@@ -37,16 +37,19 @@ interface TaskItemProps {
   showOverdueActions?: boolean;
   compact?: boolean;
   dueRight?: boolean; // deadline in its own column on the right instead of under the title
+  hideList?: boolean; // the view already shows only this list
+  inToday?: boolean; // listed under today, so a "오늘" date says nothing
 }
 
-export function TaskItem({ task, lists, onOpen, selected, showOverdueActions, compact, dueRight }: TaskItemProps) {
+export function TaskItem({ task, lists, onOpen, selected, showOverdueActions, compact, dueRight, hideList, inToday }: TaskItemProps) {
   const today = useToday();
   const list = lists.find((l) => l.id === task.list_id);
   const done = task.status === "done";
   const overdue = !done && task.due_date != null && task.due_date < today;
 
   const meta: React.ReactNode[] = [];
-  if (task.due_date && !compact && !dueRight) {
+  // An overdue date is shown even in compact rows (the today sticky mixes them in).
+  if (task.due_date && !dueRight && (overdue || (!compact && !(inToday && task.due_date === today)))) {
     meta.push(
       <span key="due" className={overdue ? "meta-overdue" : ""}>
         {relativeDayKo(task.due_date, today)}
@@ -55,7 +58,7 @@ export function TaskItem({ task, lists, onOpen, selected, showOverdueActions, co
   }
   if (task.due_time && !dueRight) meta.push(<span key="time">{formatTimeKo(task.due_time)}</span>);
   if (task.rrule) meta.push(<span key="rep">↻ {describeRule(task.rrule)}</span>);
-  if (list && !compact) {
+  if (list && !compact && !hideList) {
     meta.push(
       <span key="list" className="meta-list">
         <i style={{ background: list.color }} />
@@ -119,6 +122,7 @@ export function QuickAdd({ defaults, placeholder, autoFocus }: QuickAddProps) {
       due_time: parsed.due_time,
       priority: parsed.priority,
       list_id: parsed.list_id ?? defaults?.list_id ?? null,
+      rrule: parsed.rrule,
       remind_minutes: parsed.due_time ? 0 : null,
     });
     setText("");
@@ -127,6 +131,7 @@ export function QuickAdd({ defaults, placeholder, autoFocus }: QuickAddProps) {
   const hint: string[] = [];
   if (parsed?.due_date) hint.push(relativeDayKo(parsed.due_date, today));
   if (parsed?.due_time) hint.push(formatTimeKo(parsed.due_time));
+  if (parsed?.rrule) hint.push(`↻ ${describeRule(parsed.rrule)}`);
   if (parsed?.priority) hint.push(`우선순위 ${PRIORITY_LABEL[parsed.priority]}`);
   if (parsed?.list_id) hint.push(lists.find((l) => l.id === parsed.list_id)?.name ?? "");
 
@@ -136,7 +141,7 @@ export function QuickAdd({ defaults, placeholder, autoFocus }: QuickAddProps) {
       <input
         value={text}
         autoFocus={autoFocus}
-        placeholder={placeholder ?? "할 일 추가 (예: 내일 3시 보고서 제출 !1)"}
+        placeholder={placeholder ?? "할 일 추가 (예: 내일 3시 보고서 제출 !1, 매주 월요일 주간회의)"}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();

@@ -97,7 +97,11 @@ export function dueReminders(tasks: Task[], events: CalendarEvent[], now: Date, 
       out.push({
         key: `event:${occ.key}`,
         title: occ.event.title,
-        body: occ.event.all_day ? "오늘 종일 일정" : reminderBody(occ.event.remind_minutes!, time),
+        body: occ.event.all_day
+          ? occ.event.remind_minutes! >= 1440
+            ? `${occ.event.remind_minutes! >= 2880 ? `${Math.round(occ.event.remind_minutes! / 1440)}일 뒤` : "내일"} 종일 일정`
+            : "오늘 종일 일정"
+          : reminderBody(occ.event.remind_minutes!, time),
         at,
       });
     }
@@ -111,6 +115,20 @@ function reminderBody(minutes: number, time: string): string {
   if (minutes < 60) return `${minutes}분 후 (${label})`;
   if (minutes % 1440 === 0) return `${minutes / 1440}일 후 (${label})`;
   return `${Math.round(minutes / 60)}시간 후 (${label})`;
+}
+
+// An all-day event has no time of its own; its reminder fires at
+// ALL_DAY_REMINDER_TIME on the day, or the day before.
+export const ALL_DAY_REMINDER_OPTIONS: { label: string; minutes: number | null }[] = [
+  { label: "알림 없음", minutes: null },
+  { label: "당일 오전 9시", minutes: 0 },
+  { label: "전날 오전 9시", minutes: 1440 },
+];
+
+// Keeps an all-day event's reminder on one of the choices above.
+export function allDayReminder(minutes: number | null): number | null {
+  if (minutes == null) return null;
+  return minutes >= 1440 ? 1440 : 0;
 }
 
 export const REMINDER_OPTIONS: { label: string; minutes: number | null }[] = [
