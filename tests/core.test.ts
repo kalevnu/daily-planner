@@ -4,7 +4,7 @@ import { tidyMarkdown } from "../src/core/markdown";
 import { describeRule, expandEvent, nextOccurrence, occursOn } from "../src/core/recurrence";
 import { shortDueKo } from "../src/core/dates";
 import { bindingFromKeyPress, shortcutLabel } from "../src/core/shortcuts";
-import { buildToday, completionPatch, dueReminders } from "../src/core/today";
+import { allDayReminder, buildToday, completionPatch, dueReminders } from "../src/core/today";
 import type { CalendarEvent, Task, TaskList } from "../src/core/types";
 
 const base = { created_at: "2026-10-01T00:00:00.000Z", updated_at: "2026-10-01T00:00:00.000Z", deleted_at: null };
@@ -55,7 +55,37 @@ describe("parseQuickAdd", () => {
       due_time: "15:00",
       priority: 3,
       list_id: "work",
+      rrule: null,
     });
+  });
+
+  it("parses repeats and starts them on the first occurrence", () => {
+    // TODAY is a Sunday.
+    expect(parseQuickAdd("매주 월요일 주간회의 준비", TODAY)).toMatchObject({
+      title: "주간회의 준비",
+      due_date: "2026-10-26",
+      rrule: "FREQ=WEEKLY;BYDAY=MO",
+    });
+    expect(parseQuickAdd("수요일마다 오전 10시 랩미팅", TODAY)).toMatchObject({
+      title: "랩미팅",
+      due_date: "2026-10-28",
+      due_time: "10:00",
+      rrule: "FREQ=WEEKLY;BYDAY=WE",
+    });
+    expect(parseQuickAdd("매일 9시 운동", TODAY)).toMatchObject({ title: "운동", due_date: TODAY, rrule: "FREQ=DAILY" });
+    expect(parseQuickAdd("매주 평일 메일 확인", TODAY)).toMatchObject({
+      title: "메일 확인",
+      due_date: "2026-10-26",
+      rrule: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+    });
+    expect(parseQuickAdd("매월 25일 월세", TODAY)).toMatchObject({ title: "월세", due_date: TODAY, rrule: "FREQ=MONTHLY;BYMONTHDAY=25" });
+    expect(parseQuickAdd("매달 10일 카드값", TODAY)).toMatchObject({ due_date: "2026-11-10", rrule: "FREQ=MONTHLY;BYMONTHDAY=10" });
+    expect(parseQuickAdd("매주 금요일까지 주간보고", "2026-10-30")).toMatchObject({ title: "주간보고", due_date: "2026-10-30" });
+    // Plain "매주" repeats on the task's own weekday.
+    expect(parseQuickAdd("매주 화요일 분리수거", TODAY).rrule).toBe("FREQ=WEEKLY;BYDAY=TU");
+    expect(parseQuickAdd("매주 목요일 스터디", TODAY).due_date).toBe("2026-10-29");
+    expect(parseQuickAdd("매주 내일 청소", TODAY)).toMatchObject({ title: "청소", due_date: "2026-10-26", rrule: "FREQ=WEEKLY;BYDAY=MO" });
+    expect(parseQuickAdd("금요일 정산", TODAY).rrule).toBeNull();
   });
 
   it("treats a bare small hour as afternoon and defaults the date to today", () => {
@@ -168,6 +198,21 @@ describe("reminders", () => {
     const due = dueReminders(tasks, events, now);
     expect(due.map((r) => r.title).sort()).toEqual(["report", "standup"]);
     expect(due.find((r) => r.title === "report")!.body).toBe("10분 후 (오전 10:00)");
+  });
+
+  it("fires all-day reminders at 9 AM on the day or the day before", () => {
+    const events = [
+      event({ title: "today", all_day: 1, start: "2026-10-26", end: "2026-10-26", remind_minutes: 0 }),
+      event({ title: "tomorrow", all_day: 1, start: "2026-10-27", end: "2026-10-27", remind_minutes: 1440 }),
+    ];
+    const due = dueReminders([], events, new Date(2026, 9, 26, 9, 0));
+    expect(due.map((r) => [r.title, r.body]).sort()).toEqual([
+      ["today", "오늘 종일 일정"],
+      ["tomorrow", "내일 종일 일정"],
+    ]);
+    expect(allDayReminder(10)).toBe(0);
+    expect(allDayReminder(1440)).toBe(1440);
+    expect(allDayReminder(null)).toBeNull();
   });
 });
 

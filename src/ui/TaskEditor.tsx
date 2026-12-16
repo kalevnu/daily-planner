@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { Priority, Task } from "../core/types";
 import { updateRow } from "../data/store";
 import { useTable, useToday } from "./hooks";
@@ -13,6 +14,19 @@ const PRIORITIES: { value: Priority; label: string }[] = [
 ];
 
 export function TaskEditor({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+  // Esc closes the panel. A field being edited is blurred first so it saves;
+  // Esc in the quick-add box only clears that box, and a dialog on top keeps it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || document.querySelector(".modal")) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.closest(".quick-add")) return;
+      el?.blur?.();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const tasks = useTable("tasks");
   const lists = useTable("lists");
   const today = useToday();

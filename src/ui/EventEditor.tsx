@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CalendarEvent } from "../core/types";
 import { datePart, timePart } from "../core/dates";
+import { allDayReminder } from "../core/today";
 import { createRow, updateRow } from "../data/store";
 import { LIST_COLORS, newEvent, removeEvent, removeOccurrence } from "./actions";
 import { ColorDots, Field, ReminderPicker, RepeatPicker } from "./fields";
@@ -9,7 +10,10 @@ export type EventDraft = Partial<CalendarEvent> & { occurrenceDate?: string };
 
 export function EventEditor({ draft, onClose }: { draft: EventDraft; onClose: () => void }) {
   const existing = draft.id ? (draft as CalendarEvent) : null;
-  const [ev, setEv] = useState(() => ({ ...newEvent({}), ...draft }));
+  const [ev, setEv] = useState(() => {
+    const e = { ...newEvent({}), ...draft };
+    return e.all_day ? { ...e, remind_minutes: allDayReminder(e.remind_minutes) } : e;
+  });
   const set = (patch: Partial<CalendarEvent>) => setEv((cur) => ({ ...cur, ...patch }));
 
   const allDay = !!ev.all_day;
@@ -51,8 +55,8 @@ export function EventEditor({ draft, onClose }: { draft: EventDraft; onClose: ()
             checked={allDay}
             onChange={(e) =>
               e.target.checked
-                ? set({ all_day: 1, start: startDate, end: endDate })
-                : set({ all_day: 0, start: `${startDate}T${startTime}`, end: `${endDate}T${endTime}` })
+                ? set({ all_day: 1, start: startDate, end: endDate, remind_minutes: allDayReminder(ev.remind_minutes) })
+                : set({ all_day: 0, start: `${startDate}T${startTime}`, end: `${endDate}T${endTime}`, remind_minutes: ev.remind_minutes === 0 ? 10 : ev.remind_minutes })
             }
           />
         </Field>
@@ -68,7 +72,7 @@ export function EventEditor({ draft, onClose }: { draft: EventDraft; onClose: ()
           <RepeatPicker rule={ev.rrule} startDate={startDate} onChange={(rrule) => set({ rrule })} />
         </Field>
         <Field label="알림">
-          <ReminderPicker minutes={ev.remind_minutes} onChange={(remind_minutes) => set({ remind_minutes })} />
+          <ReminderPicker minutes={ev.remind_minutes} allDay={allDay} onChange={(remind_minutes) => set({ remind_minutes })} />
         </Field>
         <Field label="색상">
           <ColorDots colors={LIST_COLORS} value={ev.color} onChange={(color) => set({ color })} />

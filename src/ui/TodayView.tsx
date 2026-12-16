@@ -84,7 +84,7 @@ export function TodayView({ onOpenTask, onOpenEvent, selectedTaskId, briefing }:
         <QuickAdd defaults={{ due_date: today }} autoFocus={!briefing} placeholder="오늘 할 일 추가 (예: 3시 보고서 제출 !1)" />
         <div className="task-list">
           {s.tasks.map((t) => (
-            <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} />
+            <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} inToday />
           ))}
         </div>
         {s.tasks.length === 0 && <EmptyLine>오늘 할 일을 추가해 보세요.</EmptyLine>}
@@ -114,7 +114,7 @@ export function TodayView({ onOpenTask, onOpenEvent, selectedTaskId, briefing }:
         <Section title="오늘 완료" count={s.doneToday.length} collapsible defaultOpen={false}>
           <div className="task-list">
             {s.doneToday.map((t) => (
-              <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} />
+              <TaskItem key={t.id} task={t} lists={lists} onOpen={onOpenTask} selected={t.id === selectedTaskId} inToday />
             ))}
           </div>
         </Section>

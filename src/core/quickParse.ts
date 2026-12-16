@@ -7,9 +7,11 @@ export interface QuickAddResult {
   due_time: string | null;
   priority: Priority;
   list_id: string | null;
+  rrule: string | null;
 }
 
 const WEEKDAY_INDEX: Record<string, number> = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
+const BYDAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const pad = (n: number) => String(n).padStart(2, "0");
 // A particle glued to a date or time ("31일까지", "3시에") goes with it, so
 // the title does not start with a stray "까지".
@@ -24,6 +26,8 @@ export function parseQuickAdd(input: string, today: string, lists: TaskList[] = 
   let due_time: string | null = null;
   let priority: Priority = 0;
   let list_id: string | null = null;
+  let rrule: string | null = null;
+  let weeklyOnDueDay = false;
 
   const take = (re: RegExp, fn: (m: RegExpMatchArray) => boolean | void) => {
     const m = text.match(re);
@@ -41,6 +45,39 @@ export function parseQuickAdd(input: string, today: string, lists: TaskList[] = 
     if (!list) return false;
     list_id = list.id;
   });
+
+  // Repeats: "매일", "평일마다", "매주 월요일", "월요일마다", "매주", "매월 15일".
+  // A repeating task starts on its first occurrence from today.
+  const dow = parseLocal(today).getDay();
+  const nextWeekday = (target: number) => addDays(today, (target - dow + 7) % 7);
+  take(re("(매일|매주\\s?평일|평일마다)"), (m) => {
+    if (m[1] === "매일") {
+      rrule = "FREQ=DAILY";
+      due_date = today;
+    } else {
+      rrule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
+      due_date = dow === 0 ? addDays(today, 1) : dow === 6 ? addDays(today, 2) : today;
+    }
+  });
+  if (!rrule) {
+    take(re("(?:매주\\s?([월화수목금토일])요일(?:마다)?|([월화수목금토일])요일마다)"), (m) => {
+      const day = m[1] ?? m[2];
+      rrule = `FREQ=WEEKLY;BYDAY=${BYDAY_CODES[WEEKDAY_INDEX[day]]}`;
+      due_date = nextWeekday(WEEKDAY_INDEX[day]);
+    });
+  }
+  if (!rrule) {
+    take(re("(?:매월|매달)\\s?(\\d{1,2})일(?:마다)?"), (m) => {
+      const day = Number(m[1]);
+      if (day < 1 || day > 31) return false;
+      rrule = `FREQ=MONTHLY;BYMONTHDAY=${day}`;
+      const t = parseLocal(today);
+      let date = toDateStr(new Date(t.getFullYear(), t.getMonth(), day));
+      if (date < today || Number(date.slice(8)) !== day) date = toDateStr(new Date(t.getFullYear(), t.getMonth() + 1, day));
+      due_date = date;
+    });
+  }
+  if (!rrule) take(re("매주"), () => void (weeklyOnDueDay = true));
 
   // Relative days
   take(re("(오늘|내일|모레)"), (m) => {
@@ -97,7 +134,8 @@ export function parseQuickAdd(input: string, today: string, lists: TaskList[] = 
     });
   }
 
-  if (due_time && !due_date) due_date = today;
+  if ((due_time || weeklyOnDueDay) && !due_date) due_date = today;
+  if (weeklyOnDueDay) rrule = `FREQ=WEEKLY;BYDAY=${BYDAY_CODES[parseLocal(due_date!).getDay()]}`;
 
-  return { title: text.replace(/\s+/g, " ").trim(), due_date, due_time, priority, list_id };
+  return { title: text.replace(/\s+/g, " ").trim(), due_date, due_time, priority, list_id, rrule };
 }

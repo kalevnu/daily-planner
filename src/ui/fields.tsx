@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { REMINDER_OPTIONS } from "../core/today";
+import { ALL_DAY_REMINDER_OPTIONS, REMINDER_OPTIONS } from "../core/today";
 import { parseLocal } from "../core/dates";
 import { WEEKDAY_CODES, WEEKDAY_LABELS, describeRule, repeatPresets, ruleWeekdays, weeklyRule } from "../core/recurrence";
 
@@ -103,14 +103,25 @@ export function RepeatPicker({ rule, startDate, onChange }: { rule: string | nul
   );
 }
 
-export function ReminderPicker({ minutes, onChange, disabled }: { minutes: number | null; onChange: (m: number | null) => void; disabled?: boolean }) {
+export function ReminderPicker({
+  minutes,
+  onChange,
+  disabled,
+  allDay,
+}: {
+  minutes: number | null;
+  onChange: (m: number | null) => void;
+  disabled?: boolean;
+  allDay?: boolean;
+}) {
+  const options = allDay ? ALL_DAY_REMINDER_OPTIONS : REMINDER_OPTIONS;
   return (
     <select
       value={minutes == null ? "" : String(minutes)}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
     >
-      {REMINDER_OPTIONS.map((o) => (
+      {options.map((o) => (
         <option key={o.label} value={o.minutes == null ? "" : String(o.minutes)}>
           {o.label}
         </option>

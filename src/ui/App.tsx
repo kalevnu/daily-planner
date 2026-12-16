@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Task, TaskList } from "../core/types";
 import { buildToday } from "../core/today";
-import { createRow, deleteRow, listAll, updateRow } from "../data/store";
+import { createRow, deleteRow, listAll, restoreRow, updateRow } from "../data/store";
 import { onAppEvent } from "../platform/desktop";
 import { LIST_COLORS } from "./actions";
 import { CalendarView } from "./CalendarView";
@@ -12,7 +12,7 @@ import { NotesView } from "./notes";
 import { SettingsView } from "./SettingsView";
 import { TaskEditor } from "./TaskEditor";
 import { ListView, UpcomingView } from "./TaskListViews";
-import { Toasts } from "./toast";
+import { Toasts, showToast } from "./toast";
 import { TodayView } from "./TodayView";
 
 type View = "today" | "upcoming" | "calendar" | "notes" | "news" | "settings" | `list:${string}`;
@@ -27,7 +27,7 @@ function NavItem({ active, icon, label, count, onClick }: { active: boolean; ico
   );
 }
 
-function ListNavItem({ list, active, count, onClick }: { list: TaskList; active: boolean; count: number; onClick: () => void }) {
+function ListNavItem({ list, active, count, onClick, onDeleted }: { list: TaskList; active: boolean; count: number; onClick: () => void; onDeleted: () => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   if (editing) {
@@ -57,8 +57,14 @@ function ListNavItem({ list, active, count, onClick }: { list: TaskList; active:
         title="목록 삭제 (할 일은 '목록 없음'으로 이동)"
         onClick={async (e) => {
           e.stopPropagation();
-          for (const t of await listAll("tasks")) if (t.list_id === list.id) await updateRow("tasks", t.id, { list_id: null });
+          const moved = (await listAll("tasks")).filter((t) => t.list_id === list.id).map((t) => t.id);
+          for (const id of moved) await updateRow("tasks", id, { list_id: null });
           await deleteRow("lists", list.id);
+          onDeleted();
+          showToast(`'${list.name}' 목록 삭제됨${moved.length ? ` · 할 일 ${moved.length}개는 '목록 없음'으로` : ""}`, async () => {
+            await restoreRow("lists", list.id);
+            for (const id of moved) await updateRow("tasks", id, { list_id: list.id });
+          }, "되돌리기", 8000);
         }}
       >
         ✕
@@ -128,7 +134,7 @@ export function App() {
           </button>
         </div>
         {lists.map((l) => (
-          <ListNavItem key={l.id} list={l} active={view === `list:${l.id}`} count={todoCount(l.id)} onClick={() => go(`list:${l.id}`)} />
+          <ListNavItem key={l.id} list={l} active={view === `list:${l.id}`} count={todoCount(l.id)} onClick={() => go(`list:${l.id}`)} onDeleted={() => view === `list:${l.id}` && go("today")} />
         ))}
         {newList != null && (
           <input
