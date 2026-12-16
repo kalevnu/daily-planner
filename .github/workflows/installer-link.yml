@@ -10,8 +10,6 @@ on:
       tag:
         description: "Release tag, e.g. v0.6.1 (empty: the latest release)"
         required: false
-  push:
-    branches: [claude/project-thread-6ncd41]
 
 permissions:
   contents: write
