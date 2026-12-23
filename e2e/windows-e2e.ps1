@@ -139,6 +139,10 @@ function Sql($query) {
   return ,@($rows | ForEach-Object { ,@($_) })
 }
 function Cell($query) { $r = Sql $query; if ($r.Count) { $r[0][0] } else { $null } }
+function SqlWrite($query) {
+  $py = "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit()"
+  python -c $py $DbPath $query
+}
 # A point inside a control's rectangle that no always-on-top sticky covers.
 function ClearPoint($rect) {
   $covers = @(AppWindows | Where-Object { $_.Visible -and $_.Topmost })
@@ -927,6 +931,28 @@ if (-not $SbUrl -or -not $SbKey) {
   Check "인터넷이 돌아오면 다시 로그인 없이 동기화됨" ([bool]$back -and -not (Uia $main.Hwnd "동기화 이메일"))
   Shot "13-sync-back-online"
   Stop-App
+  $authSaved = Cell "select count(*) from settings where id = 'auth:planner-sync-auth' and value like '%refresh_token%'"
+  Check "로그인 정보가 앱 DB(SQLite)에 저장됨" ($authSaved -eq 1) "rows=$authSaved"
+
+  # ---- the sign-in thrown away by a refresh answer that was not the server ----
+  # (an error page from a network still coming up after sleep). The library
+  # removes the session; the app keeps the last copy and must sign back in.
+  SqlWrite @"
+insert or ignore into settings (id, value, created_at, updated_at, deleted_at) values ('sync_auth_kept', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', null);
+update settings set value = (select value from settings where id = 'auth:planner-sync-auth') where id = 'sync_auth_kept';
+update settings set value = '' where id = 'auth:planner-sync-auth';
+"@
+  Start-App | Out-Null
+  OpenSettings
+  $kept = $null
+  for ($i = 0; $i -lt 45 -and -not $kept; $i++) { Start-Sleep -Seconds 1; $kept = Uia $main.Hwnd "*동기화됨" -Like }
+  if (-not $kept) { UiaDump $main.Hwnd "kept sign-in" }
+  Check "라이브러리가 지운 로그인도 다시 로그인 없이 되살아남" ([bool]$kept -and -not (Uia $main.Hwnd "동기화 이메일"))
+  Shot "14-sync-kept-sign-in"
+  Stop-App
+  $restored = Cell "select count(*) from settings where id = 'auth:planner-sync-auth' and value like '%refresh_token%'"
+  $keptLeft = Cell "select count(*) from settings where id = 'sync_auth_kept' and value <> ''"
+  Check "되살린 뒤 새 로그인 저장·예비본 비움" ($restored -eq 1 -and $keptLeft -eq 0) "auth=$restored kept=$keptLeft"
 }
 
 $results | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
