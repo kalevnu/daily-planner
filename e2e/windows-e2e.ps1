@@ -562,7 +562,12 @@ UnparkWindows $parkedNotes
 
 # ---- 학사일정: bundled on first run, shown with 🎓, can be hidden --------------------
 $academic = Cell "select count(*) from events where id like 'hyu-grad:%' and deleted_at is null"
-Check "학사일정이 처음 실행에 들어감 (90개 이상)" ([int]$academic -ge 90) "count=$academic synced=$(Cell "select value from settings where id='academic_synced_at'")"
+Check "학사일정이 처음 실행에 들어감 (94개 이상)" ([int]$academic -ge 94) "count=$academic synced=$(Cell "select value from settings where id='academic_synced_at'") source=$(Cell "select value from settings where id='academic_source'")"
+# The desktop page moved 2027학년도 1학기 수강신청 (and 내역 확인) to 2/17~2/22;
+# the mobile page still says 2/15~2/19. Ids hold the dates, so no Korean in SQL.
+$enrolNew = Cell "select count(*) from events where id like 'hyu-grad:2027-02-17:2027-02-22:%' and deleted_at is null"
+$enrolOld = Cell "select count(*) from events where id like 'hyu-grad:2027-02-15:2027-02-19:%' and deleted_at is null"
+Check "2027학년도 1학기 수강신청이 2/17~2/22 (옛 2/15~2/19 없음)" (([int]$enrolNew -eq 2) -and ([int]$enrolOld -eq 0)) "new=$enrolNew old=$enrolOld"
 # The bundled items run to Feb 2027; the grid shows next month by now.
 $hasItems = (Get-Date) -lt [datetime]"2027-01-15"
 $main = First "Daily Planner"
