@@ -8,6 +8,7 @@ import { createRow, deleteRow, getSetting, listWithDeleted, setSetting } from ".
 
 export const ACADEMIC_SYNCED_KEY = "academic_synced_at"; // ISO time of the last successful page fetch
 const ACADEMIC_SEEDED_KEY = "academic_seeded";
+const ACADEMIC_SOURCE_KEY = "academic_source"; // the URL of the last successful fetch
 export const ACADEMIC_HIDDEN_KEY = "academic_hidden"; // "1" hides them in the calendar
 const REFRESH_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -39,6 +40,7 @@ export async function fetchAcademicItems(): Promise<AcademicItem[]> {
 export async function refreshAcademic(): Promise<AcademicResult> {
   const result = await apply(await fetchAcademicItems());
   await setSetting(ACADEMIC_SYNCED_KEY, new Date().toISOString());
+  await setSetting(ACADEMIC_SOURCE_KEY, ACADEMIC_URL);
   return result;
 }
 
@@ -51,7 +53,9 @@ export async function keepAcademicFresh(): Promise<void> {
   }
   if (!isTauri) return;
   const last = await getSetting(ACADEMIC_SYNCED_KEY);
-  if (last && Date.now() - Date.parse(last) < REFRESH_EVERY_MS) return;
+  // A new page address (an update) fetches at once instead of waiting a week.
+  const sameSource = (await getSetting(ACADEMIC_SOURCE_KEY)) === ACADEMIC_URL;
+  if (last && sameSource && Date.now() - Date.parse(last) < REFRESH_EVERY_MS) return;
   try {
     await refreshAcademic();
   } catch {

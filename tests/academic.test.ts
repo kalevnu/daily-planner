@@ -27,6 +27,10 @@ describe("parsePeriod", () => {
     expect(parsePeriod("12월 23일(수) ~ 2027년 2월 28일(일)", 2026)).toEqual({ start: "2026-12-23", end: "2027-02-28", year: 2026 });
     expect(parsePeriod("12월 28일 ~ 1월 3일", 2026)).toMatchObject({ start: "2026-12-28", end: "2027-01-03" });
   });
+  it("reads a day written without 일", () => {
+    expect(parsePeriod("2월 3일(수) ~ 2월 15(월)", 2027)).toEqual({ start: "2027-02-03", end: "2027-02-15", year: 2027 });
+    expect(parsePeriod("1월22일(금)", 2027)).toEqual({ start: "2027-01-22", end: "2027-01-22", year: 2027 });
+  });
   it("ignores cells without a date", () => {
     expect(parsePeriod("기 간", 2026)).toBeNull();
   });
@@ -36,8 +40,8 @@ describe("bundled 2026 calendar", () => {
   const items = parseAcademicRows(ACADEMIC_SNAPSHOT, ACADEMIC_SNAPSHOT_YEAR);
 
   it("has every row of the page", () => {
-    expect(items).toHaveLength(90);
-    expect(new Set(items.map(academicId)).size).toBe(90);
+    expect(items).toHaveLength(94);
+    expect(new Set(items.map(academicId)).size).toBe(94);
     for (const i of items) expect(i.start <= i.end).toBe(true);
   });
 
@@ -53,6 +57,10 @@ describe("bundled 2026 calendar", () => {
     // ...and the rows after it stay in 2027.
     expect(find("2026학년도 전기 졸업사정")).toMatchObject({ start: "2027-01-07", end: "2027-01-14" });
     expect(items[items.length - 1]).toMatchObject({ title: "2027년 2월 대학원 학위수여식", start: "2027-02-19" });
+    // Dates the desktop page moved on 2026-12-28.
+    expect(find("2027학년도 1학기 수강신청")).toMatchObject({ start: "2027-02-17", end: "2027-02-22" });
+    expect(find("2027학년도 전기 신입생 선수강과목 지정 및 인정학점 사정")).toMatchObject({ start: "2027-02-03", end: "2027-02-15" });
+    expect(find("2027학년도 1학기 외국어시험 접수")).toMatchObject({ start: "2027-02-05", end: "2027-02-11" });
   });
 });
 
@@ -113,10 +121,10 @@ describe("planAcademicSync", () => {
 
   it("adds everything the first time, nothing the second", () => {
     const first = planAcademicSync([], items);
-    expect(first.create).toHaveLength(90);
+    expect(first.create).toHaveLength(94);
     expect(first.create[0].fields).toMatchObject({ all_day: 1, color: ACADEMIC_COLOR, rrule: null });
     const existing = first.create.map(({ id, fields }) => ({ ...base, id, ...fields }));
-    expect(planAcademicSync(existing, items)).toEqual({ create: [], remove: [], unchanged: 90 });
+    expect(planAcademicSync(existing, items)).toEqual({ create: [], remove: [], unchanged: 94 });
   });
 
   it("keeps what the user deleted deleted, and their edits", () => {

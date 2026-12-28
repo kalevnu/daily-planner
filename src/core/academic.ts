@@ -5,7 +5,10 @@ import { diffDays } from "./dates";
 // table (기간 | 내용 | 비고) whose dates name the year only when it changes,
 // e.g. "2026년 1월 7일(수) ~ 1월 14일(수)" and later "12월 23일(수) ~ 2027년 2월 28일(일)".
 
-export const ACADEMIC_URL = "http://www.grad.hanyang.ac.kr/m/academics/calendar.php";
+// The desktop page, not the mobile one (/m/...): the mobile copy lags behind.
+// On 2026-12-28 it still had last month's dates for 2027학년도 1학기 수강신청
+// and was missing four rows the desktop page already listed.
+export const ACADEMIC_URL = "http://www.grad.hanyang.ac.kr/academics/calendar.php";
 export const ACADEMIC_ID_PREFIX = "hyu-grad:";
 export const ACADEMIC_COLOR = "#0e4a84"; // Hanyang blue
 
@@ -19,7 +22,9 @@ export interface AcademicItem {
 export type AcademicRow = [period: string, title: string, note: string];
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const DATE = /(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
+// The page sometimes drops 일 ("2월 15(월)"), so a day followed by its
+// weekday in brackets counts too.
+const DATE = /(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*(?:일|(?=\s*\())/g;
 
 // Dates in one 기간 cell. A date without a year takes the year in effect,
 // and an end month before the start month rolls into the next year.
